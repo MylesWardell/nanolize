@@ -109,7 +109,11 @@ Repositories that *nanolize* has rewritten, across areas and languages. All 23 n
 | [hukkin/tomli](https://github.com/hukkin/tomli) | [tomli-nano](https://github.com/nanolize/tomli-nano) | TOML parsing | Python | −46.7% | 17/17 | All |
 | [theskumar/python-dotenv](https://github.com/theskumar/python-dotenv) | [python-dotenv-nano](https://github.com/nanolize/python-dotenv-nano) | Configuration | Python | −48.2% | 10/10 | All |
 
-**Tokens**: percentage reduction from the original to the nano repository, excluding tests, non-code files, and files kept unchanged. Measured over source and configuration tokens for the nine full-repository Python benchmarks (`detectron2` and `requests` through `python-dotenv`, averaging −45.3%) and source tokens for the 14 additional multi-language repositories (averaging −58.8%). On `Selected` rewrites, the original count includes unselected features. **Checks**: frozen behavior checks passing on the nano repository out of those passing on the original (1,318/1,318 across all 23 repositories; excluding three checks on `DeepInfer` that also fail on the original). **Scope**: what the nano repository keeps of the original. All: every capability. Selected: a subset of the capabilities, chosen for the rewrite.
+**Tokens**: percentage reduction from the original to the nano repository, excluding tests, non-code files, and files kept unchanged. Measured over source and configuration tokens for the nine full-repository Python benchmarks (`detectron2` and `requests` through `python-dotenv`, averaging −45.3%) and source tokens for the 14 additional multi-language repositories (averaging −58.8%). On `Selected` rewrites, the original count includes unselected features. 
+
+**Checks**: frozen behavior checks passing on the nano repository out of those passing on the original (1,318/1,318 across all 23 repositories; excluding three checks on `DeepInfer` that also fail on the original). 
+
+**Scope**: what the nano repository keeps of the original. All: every capability. Selected: a subset of the capabilities, chosen for the rewrite.
 
 ## How to contribute
 - Make sure to have git installed.
