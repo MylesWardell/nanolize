@@ -116,9 +116,9 @@ Repositories that *nanolize* has rewritten, across areas and languages. All 23 n
 **Scope**: what the nano repository keeps of the original. All: every capability. Selected: a subset of the capabilities, chosen for the rewrite.
 
 ## How to contribute
-- Make sure to have git installed.
+- Make sure to have Git installed.
 - Create your own [fork](https://github.com/NVlabs/nanolize/fork) of the project.
-- Clone the repository on your local machine, using git clone and pasting the url of this project.
+- Clone the repository on your local machine, using `git clone` and pasting the URL of this project.
 - Read the `Quick Start` section above, and run the tests before you push: `python -m unittest discover -s tests -v` and `node --test tests/*.test.cjs tests/*.test.mjs`.
 - Commit and push your changes.
 - Make a pull request when finished modifying the project.
