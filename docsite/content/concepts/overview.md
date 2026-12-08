@@ -41,7 +41,7 @@ Writing code against tests that the writer can see invites shortcuts: fitting th
 
 You act once, at stage 02. Everything after **Submit & start** runs in a background job.
 
-The technical report counts five stages: it does not number Discover, and calls the others Select target, Freeze checks, Rewrite, Verify and Deliver.
+The [technical report](https://arxiv.org/pdf/2612.10354) counts five stages: it does not number Discover, and calls the others Select target, Freeze checks, Rewrite, Verify and Deliver.
 
 ## A flexible pipeline
 

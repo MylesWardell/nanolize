@@ -11,7 +11,7 @@ Every run has one link. The agent gives it to you when the run starts. Behind it
 | **Detailed progress** | Every step, agent and check |
 | **Report**, after delivery | The evidence: checks, sizes and repairs |
 
-The technical report calls the selection the review page, and Detailed progress the run page.
+The [technical report](https://arxiv.org/pdf/2612.10354) calls the selection the review page, and Detailed progress the run page.
 
 ## Open it
 

@@ -3,7 +3,7 @@ title: Keeping original code
 description: Keep code as the original's on the selection page or with carry=, and decide with untested= what becomes of code that cannot be verified.
 ---
 
-A run rewrites what you select. Some code should stay as it is: hand-tuned device kernels, data tables, or code that nothing on this machine can verify. Kept code, the technical report's whitelist, goes into the result byte for byte. No author writes it, and it counts on neither side of the size.
+A run rewrites what you select. Some code should stay as it is: hand-tuned device kernels, data tables, or code that nothing on this machine can verify. Kept code, the [technical report](https://arxiv.org/pdf/2612.10354)'s whitelist, goes into the result byte for byte. No author writes it, and it counts on neither side of the size.
 
 | Way to keep code | Use it when |
 | --- | --- |
