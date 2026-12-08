@@ -134,9 +134,12 @@ say('nanolize/input-' in docs['getting-started/quick-start'] and 'adds branches 
 say('tests/nanolize_contracts/' in text and 'tests/nanolize_contracts/' in src('skills/nanolize-run/SKILL.md'), 'the delivered code holds the tests the job designed')
 say('this edition' not in flat and 'from publication' not in flat and 'not published' not in flat, 'no word the pages do not explain (edition, publication)')
 # 7. where the pages meet the technical report, and what a first reader needed
-say('The technical report counts five stages' in flat and 'Select target, Freeze checks, Rewrite, Verify and Deliver' in flat, 'the report\'s five stages are named beside the six of the pages')
-say('as the technical report draws them' in flat and "the technical report's whitelist" in flat and 'streaming check freezing' in flat and 'cross-layer authoring' in flat and 'split repair' in flat and 'speculative repair' in flat,
+paper = 'https://arxiv.org/pdf/2612.10354'; report = f'[technical report]({paper})'      # the paper's PDF on arXiv; a page links it where it first names the report
+say(f'The {report} counts five stages' in flat and 'Select target, Freeze checks, Rewrite, Verify and Deliver' in flat, 'the report\'s five stages are named beside the six of the pages')
+say('as the technical report draws them' in flat and f"the {report}'s whitelist" in flat and 'streaming check freezing' in flat and 'cross-layer authoring' in flat and 'split repair' in flat and 'speculative repair' in flat,
     'the report\'s terms are tied to the pages\' (concurrent freeze and rewrite, whitelist, the names of parallel mode)')
+say(sorted(p for p, t in docs.items() if 'technical report' in t) == ['concepts/overview', 'guides/keeping-code', 'guides/run-page'] and all(t.count(report) == 1 for t in docs.values() if 'technical report' in t)
+    and text.count('arxiv.org') == 3 and 'tech_report_nanolize' not in text, 'each page that names the technical report links it once, to its PDF on arXiv, and no page has another address for it')
 say('a parallel group of authors counting as one' in sq(src('docs/manual.md')) and 'the group counts as one repair' in flat, 'a group of parallel repairs counts as one')
 say('There is no token limit by default' in flat and 'which no step of this skill gives a job' in sq(run_skill) and '--add-tokens' not in text, 'a job has no token limit by default')
 say('`STATE/reviews/`' in text and '`STATE/jobs/jobs/`' in text and '/ "reviews" / review_id' in src('src/nanolize/execution_server.py') and '/ "runs" / run_id' in src('src/nanolize/run_dashboard.py'), 'where the ids of a run, a review and a job can be read')
