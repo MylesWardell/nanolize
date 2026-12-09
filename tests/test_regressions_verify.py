@@ -499,7 +499,7 @@ class ReplayCommandsTests(replays.Scene, unittest.TestCase):
         real = original_replay._side
 
         def whole_file_times_out(tree, runs, until=None):
-            if Path(tree).name == "candidate" and runs and runs[0][1]["argv"][-1] == "tests/test_util.py":
+            if Path(tree).name == "candidate" and runs and "tests/test_util.py" in runs[0][1]["argv"]:
                 return [{"file": file, "status": "timed_out", "cases": None, "duration_seconds": 1} for file, _ in runs], {}
             return real(tree, runs, until)
         with patch.object(original_replay, "_side", whole_file_times_out):

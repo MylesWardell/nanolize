@@ -172,17 +172,18 @@ class ReplayCommandTests(unittest.TestCase):
     def test_every_argument_stays_where_it_stands_and_only_the_targets_change(self):
         python = ["python", "-m", "pytest"]
         known = recovered_tests.places({"tests/a.py", "tests/b.py", "setup.cfg"})
+        EVERY = original_replay.EVERY_TEST  # the last option: the run goes on past a failure
         for given, expected in (
-                (["--show-capture", "no", "tests"], {"tests/a.py": ["--show-capture", "no", "tests/a.py"],
-                                                     "tests/b.py": ["--show-capture", "no", "tests/b.py"]}),
+                (["--show-capture", "no", "tests"], {"tests/a.py": ["--show-capture", "no", "tests/a.py", EVERY],
+                                                     "tests/b.py": ["--show-capture", "no", "tests/b.py", EVERY]}),
                 (["--durations-min", "1.0", "tests", "--reruns", "3"],
-                 {"tests/a.py": ["--durations-min", "1.0", "tests/a.py", "--reruns", "3"],
-                  "tests/b.py": ["--durations-min", "1.0", "tests/b.py", "--reruns", "3"]}),
+                 {"tests/a.py": ["--durations-min", "1.0", "tests/a.py", "--reruns", "3", EVERY],
+                  "tests/b.py": ["--durations-min", "1.0", "tests/b.py", "--reruns", "3", EVERY]}),
                 (["tests/a.py::test_x", "tests/b.py", "--show-capture", "no"],
-                 {"tests/a.py": ["tests/a.py::test_x", "--show-capture", "no"],
-                  "tests/b.py": ["tests/b.py", "--show-capture", "no"]}),
-                (["-c", "setup.cfg", "-q"], {"tests/a.py": ["-c", "setup.cfg", "-q", "tests/a.py"],
-                                             "tests/b.py": ["-c", "setup.cfg", "-q", "tests/b.py"]})):
+                 {"tests/a.py": ["tests/a.py::test_x", "--show-capture", "no", EVERY],
+                  "tests/b.py": ["tests/b.py", "--show-capture", "no", EVERY]}),
+                (["-c", "setup.cfg", "-q"], {"tests/a.py": ["-c", "setup.cfg", "-q", "tests/a.py", EVERY],
+                                             "tests/b.py": ["-c", "setup.cfg", "-q", "tests/b.py", EVERY]})):
             with self.subTest(given=given):
                 runs = original_replay.commands(self.entry(python + given, ["tests/a.py", "tests/b.py"]), 60, known)
                 self.assertEqual({file: run["argv"] for file, run in runs},
