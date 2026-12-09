@@ -3789,7 +3789,12 @@ When such a job delivers, it replays those tests once on the delivered code
 check runs as one process with a time limit of its own (600 seconds unless the
 owner says otherwise), started as its check is started and confined as any
 check, first on a copy of the original and then on a copy of the delivered
-code, one file after another. The files run where the job's checks run. The
+code, one file after another. A pytest run of a file is given `--maxfail=0`
+as its last option, so no limit of failures of the command or of the
+project's settings (`-x`, `--maxfail`) ends it: every test the command
+selects in the file runs on both sides and is judged by its own outcome. What
+else ends a run early (`--stepwise`, a conftest that sets the limit itself)
+still does. The files run where the job's checks run. The
 copies are made in the temporary directory or, in a job whose checks run on a
 compute node, in the job's directory (`original-replay-trees`), which the node
 sees; they go when the replay ends. Both copies get the original's version of the

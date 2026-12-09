@@ -18,7 +18,10 @@ How it runs:
 
 - Each test file is one process with a time limit of its own (SECONDS, or the owner's), started as
   the check that held it is started and confined as any check is (verification.run_each). Files run
-  one after another: several at once have been seen to hang where one alone does not.
+  one after another: several at once have been seen to hang where one alone does not. No limit
+  of failures of the command or of the project's settings (-x, --maxfail) ends a pytest run of a
+  file: every test of the file that the command selects is asked and judged by its own outcome.
+  What else ends a run early (--stepwise, a conftest that sets the limit itself) does so as before.
 - The trees are copies, which go when the replay ends. They are made where the runs find them: in
   this machine's temporary directory or, in a job whose checks run on a compute node, in the job's
   directory, which the node sees (_scratch). Into both goes the original's version of the
@@ -90,6 +93,9 @@ TREES = "original-replay-trees"  # in the directory of a job whose checks run on
 # What of a check decides what a run of it does. Two checks alike in these run a file alike, whatever
 # else they declare (their names, the inputs they list, their runtime notes, how they are compared).
 _RUN = ("argv", "stdin", "env", "env_allowlist", "gpus", "network", "sandbox")
+# What a pytest run of a test file is given last (before a ``--``): no limit of failures, over a -x or
+# --maxfail of the command itself and of the project's addopts, which pytest reads before the command.
+EVERY_TEST = "--maxfail=0"
 _HELPER = '''
 class _NanolizeMissingName(AttributeError):
     """A test used a name of the project that the code under test does not have. An AttributeError,
@@ -232,7 +238,9 @@ def commands(entry, seconds, known=frozenset()):
     the targets the command names in the file stay (``file::test``); where it names none, the
     first that names a directory above the file gives way to the file; every other one of these,
     and one that names another file or directory of the repository (``known``:
-    recovered_tests.places), is left out. The file comes last where nothing gave way to it."""
+    recovered_tests.places), is left out. The file comes last where nothing gave way to it. After
+    it all comes EVERY_TEST (before a ``--``, which ends the options), so that the run does not
+    stop at its first failures; two commands that ran a file alike still do."""
     from .verification import PYTEST_VALUE_OPTIONS, pytest_program, pytest_targets
 
     check = {key: value for key, value in entry["check"].items()
@@ -262,8 +270,9 @@ def commands(entry, seconds, known=frozenset()):
                     placed = True
             elif named not in known:
                 kept.append(argument)  # no file pytest is given to run: the value of an option it alone knows
-        found.append((file, {**check, "name": entry["name"] + " :: " + file,
-                             "argv": [*argv[:program + 1], *kept, *([] if placed else [file])]}))
+        kept += [] if placed else [file]
+        kept.insert(kept.index("--") if "--" in kept else len(kept), EVERY_TEST)
+        found.append((file, {**check, "name": entry["name"] + " :: " + file, "argv": [*argv[:program + 1], *kept]}))
     return found
 
 

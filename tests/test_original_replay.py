@@ -83,18 +83,29 @@ class CommandTests(unittest.TestCase):
             env={"PYTHONPATH": "."}), 45)
         self.assertEqual([file for file, _ in runs], ["tests/a.py", "tests/b.py"])
         # Every argument where it stands: the directory gives way to the file.
-        self.assertEqual(runs[0][1]["argv"], ["python", "-m", "pytest", "-x", "-k", "not slow", "tests/a.py", "--tb=short"])
+        # And no limit of failures after the command's own (-x): each test the command selects is asked.
+        self.assertEqual(runs[0][1]["argv"], ["python", "-m", "pytest", "-x", "-k", "not slow", "tests/a.py", "--tb=short",
+                                              "--maxfail=0"])
         # The replay's time limit, the check's environment, and none of the manifest's bookkeeping.
         self.assertEqual((runs[0][1]["timeout"], runs[0][1]["env"], runs[1][1]["name"]),
                          (45, {"PYTHONPATH": "."}, "tests :: tests/b.py"))
         self.assertFalse({"capabilities", "role"} & set(runs[0][1]))
+        # A command that names no target and one that names the directory run a file alike: one command, so
+        # that the second of two such checks does not run the file again.
+        alike = [original_replay.commands(self.entry(argv, ["tests/a.py"]), 60)[0][1]["argv"]
+                 for argv in (["pytest", "-q"], ["pytest", "-q", "tests"])]
+        self.assertEqual(alike, [["pytest", "-q", "tests/a.py", "--maxfail=0"]] * 2)
 
     def test_a_command_that_selects_tests_of_a_file_keeps_its_selection_and_another_program_runs_once(self):
         runs = original_replay.commands(self.entry(
             ["pytest", "tests/a.py::test_one", "tests/a.py::test_two", "tests/b.py"], ["tests/a.py", "tests/b.py"]), 60,
             recovered_tests.places({"tests/a.py", "tests/b.py"}))
         self.assertEqual([check["argv"] for _, check in runs],
-                         [["pytest", "tests/a.py::test_one", "tests/a.py::test_two"], ["pytest", "tests/b.py"]])
+                         [["pytest", "tests/a.py::test_one", "tests/a.py::test_two", "--maxfail=0"],
+                          ["pytest", "tests/b.py", "--maxfail=0"]])
+        # What follows a "--" is no option: the limit stands before it.
+        (run,) = original_replay.commands(self.entry(["pytest", "--maxfail", "2", "--", "tests"], ["tests/a.py"]), 60)
+        self.assertEqual(run[1]["argv"], ["pytest", "--maxfail", "2", "--maxfail=0", "--", "tests/a.py"])
         (run,) = original_replay.commands(self.entry(["python", "tests/run_all.py"], ["tests/run_all.py"]), 60)
         self.assertEqual((run[0], run[1]["argv"], run[1]["name"]), (None, ["python", "tests/run_all.py"], "tests"))
 
@@ -185,6 +196,19 @@ class ReplayTests(Scene, unittest.TestCase):
     """A replay of a real test file on a copy of the original and of the rewrite. The check left
     acceptance whole (--no-recover): every test of it left, and the replay measures every one."""
     RECOVER = False
+
+    def test_a_project_that_stops_at_its_first_failure_has_every_test_of_the_file_run(self):
+        # Before: with -x among the project's addopts the delivered code's run of the file ended at its first
+        # failure, and each test after it, which no run had reached, counted as one that passes no more.
+        for tree in (self.root, self.candidate):
+            (tree / "pytest.ini").write_text("[pytest]\naddopts = -x\n")
+        record = original_replay.run(self.plan, self.root, self.candidate, seconds=120)
+        tests = {key.split("::", 1)[1]: (value["original"], value["candidate"], value["verdict"])
+                 for key, value in record["checks"][0]["tests"].items()}
+        self.assertEqual((tests["test_clamp"], tests["test_read"], tests["TestReader::test_public"]),
+                         (("passed", "failed", "regressed"), ("passed", "passed", "same"), ("passed", "passed", "same")))
+        self.assertEqual(record["summary"]["cases"], {"original": 7, "candidate": 7})
+        self.assertEqual(original_replay.differences(record), ["tests/test_util.py::test_limit"])
 
     def test_a_replay_counts_what_passed_on_the_original_and_passes_no_more(self):
         record = original_replay.run(self.plan, self.root, self.candidate, seconds=120)
