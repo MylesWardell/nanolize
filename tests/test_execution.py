@@ -431,6 +431,31 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual((export / "version.txt").read_text(), "$Format:%H$\n")
         self.assertTrue(os.access(export / "tests" / "run.sh", os.X_OK))
 
+    def test_export_preserves_git_modes_when_the_filesystem_mode_is_ignored(self):
+        job_dir = self.base / "job"
+        delivered = job_dir / "worktree"
+        delivered.mkdir(parents=True)
+        (delivered / "start script.sh").write_bytes(b"#!/bin/sh\n")
+        (delivered / "plain.sh").write_bytes(b"#!/bin/sh\n")
+        (delivered / "readme.txt").write_bytes(b"Example\n")
+        execution._git(delivered, "init", "--quiet", "--template=")
+        execution._git(delivered, "add", "--chmod=-x", "--", "plain.sh", "readme.txt")
+        execution._git(delivered, "add", "--chmod=+x", "--", "start script.sh")
+        execution._git(delivered, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+                       "commit", "--quiet", "-m", "Delivery")
+        commit = execution._text_git(delivered, "rev-parse", "HEAD")
+        config = {"job_dir": str(job_dir), "root": str(self.root), "job_id": "a" * 32}
+
+        with patch.dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.filemode",
+                        GIT_CONFIG_VALUE_0="false"):
+            execution._export_delivery(config, commit, "succeeded")
+
+        record = json.loads((job_dir / "export.json").read_text())
+        self.assertEqual(record["status"], "saved", record)
+        export = Path(record["path"])
+        original_tree = execution._text_git(delivered, "ls-tree", "-r", commit)
+        self.assertEqual(execution._text_git(export, "ls-tree", "-r", "HEAD"), original_tree)
+
     def test_commit_rejects_previously_staged_private_namespace(self):
         path = self.root / ".nanolize-previous" / "private.py"
         path.parent.mkdir()
