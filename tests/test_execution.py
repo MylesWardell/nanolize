@@ -244,6 +244,13 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual((exported / "packages/demo/support.py").read_text(), "VALUE = 1\n")
         self.assertEqual((exported / "packages/demo/common/README.md").read_text(), "Package notes\n")
         self.assert_original_unchanged()
+        # What the delivery lacks is compared in the package, under the names its files have there.
+        lacks = controller.status(job["job_id"])["result"]["lacks"]
+        self.assertEqual((lacks["compared"]["selected_files"], lacks["other_files_gone"]), (1, []))
+        # A fork takes each tree's private files from the package, where the job keeps them.
+        from nanolize import job_debug
+        fork = Path(job_debug.fork(self.private(job, ""), self.base / "fork")["fork"])
+        self.assertTrue(any((fork / "original-worktree/packages/demo/.nanolize/baselines").iterdir()))
 
     def test_leaf_baseline_exports_the_reviewed_package(self):
         from nanolize.leaf_test_design import _private_repository
@@ -277,6 +284,28 @@ class ExecutionTests(unittest.TestCase):
         (tree / "core.py").write_text(BAD)
         self.assertEqual(rewrite._original_in_place(tree, {"core.py"}, {"snapshot": snapshot}), ["core.py"])
         self.assertEqual((tree / "core.py").read_bytes(), self.original_source)
+
+    def test_a_design_tree_of_a_package_reads_and_restores_the_packages_files(self):
+        from nanolize import leaf_assignment, own_releases
+        from nanolize.leaf_test_design import _private_repository, _resources, _restore
+
+        self.nest_demo_package()
+        # An original test is found at the provenance commit under its name in the package.
+        test = "tests/test_core.py"
+        check = {"name": "core-contract", "argv": [sys.executable, test], "inputs": [test]}
+        blobs = leaf_assignment._blobs(self.root, self.original_head)
+        self.assertEqual(leaf_assignment._provenance(self.root, check, check, {test}, blobs, self.original_head),
+                         {"provenance": "original_verified", "role_mismatch": False})
+        # So is a file of the original that a baseline's tree no longer holds.
+        original = own_releases._Original(self.root, self.original_head, {"files": {"core.py": {"sha256": ""}}})
+        self.assertEqual(original.text("core.py"), (self.root / "core.py").read_text())
+        # After a trial the tree holds the files it had: one that was there before stays, one a test left goes.
+        tree = _private_repository(self.root, self.original_head, self.base / "tree")
+        (tree / "lent.py").write_text("VALUE = 1\n")
+        before = _resources(tree)
+        (tree / "left.txt").write_text("left by a test\n")
+        _restore(tree, before)
+        self.assertEqual(((tree / "lent.py").exists(), (tree / "left.txt").exists()), (True, False))
 
     def test_nested_checks_see_the_enclosing_checkout(self):
         from nanolize import check_executor, check_sandbox, verification

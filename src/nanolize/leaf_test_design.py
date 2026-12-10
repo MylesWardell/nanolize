@@ -4069,6 +4069,7 @@ def _restore(tree, before):
     """Make ``tree`` hold the files ``before`` (_resources) again: its tracked files as committed, and
     no untracked, non-ignored file it did not have. RuntimeError when that does not give them back."""
     from .execution import _git as git, _private_or_cache
+    tree = git_worktree(tree)  # ``before`` names the files of the whole checkout
     git(tree, "reset", "--quiet", "--hard", "HEAD")
     for name in git(tree, "ls-files", "--others", "--exclude-standard", "-z").stdout.decode().split("\0"):
         path = Path(tree) / name
