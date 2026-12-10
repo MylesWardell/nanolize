@@ -20,7 +20,7 @@ import time
 
 from .capabilities import candidate_use, source_inventory
 from .records import MAX_COMPARISON_BYTES, digest, file_sha256, read_json
-from .repository import SELECTABLE, blocking, collect_snapshot, git_directory, is_private_state, run_git
+from .repository import SELECTABLE, blocking, collect_snapshot, git_source, is_private_state, run_git
 from . import verification as checks_api
 
 SYSTEM_ENVIRONMENT = [
@@ -101,11 +101,11 @@ def _installation_copy(root, scratch):
     destination = scratch / "source" / root.name
     destination.parent.mkdir()
     head, git_metadata = _git_head(root), False
-    if head:
+    # Cloned from the checkout's Git directory where a repository outside it names that (a job's
+    # worktree): what the checkout itself says of its repository is the candidate's to write.
+    source = head and git_source(root)
+    if source:
         git_metadata = True
-        # Cloned from the checkout's Git directory where a repository outside it names that (a job's
-        # worktree): what the checkout itself says of its repository is the candidate's to write.
-        source = git_directory(root) or root
         for directory, argv in (
                 # References as files, whatever the account's settings say: the copy's HEAD is read as a file
                 # once a step ran (_copy_head), and another storage would keep it elsewhere.
