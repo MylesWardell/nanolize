@@ -65,7 +65,7 @@ from .leaf_test_validity import (BREAKS_IMPORT, NOT_RUN, WITHHELD, kept_sources,
 from .leaf_test_validity import build_shells, leaf_languages, own_sources  # a leaf's own files and its language: said once, there
 from . import prompts
 from . import scenarios
-from .repository import (OWN_BRANCH, checkout_root, collect_snapshot, git_source, git_worktree,
+from .repository import (DESIGN_TREES, OWN_BRANCH, checkout_root, collect_snapshot, git_source, git_worktree,
                          repository_beside, run_git)
 
 MAX_TESTS = 8  # per leaf and round
@@ -3615,6 +3615,8 @@ def _private_repository(root, commit, tree):
     if result.returncode:
         raise RuntimeError("Git rev-parse failed: " + result.stderr.decode("utf-8", "replace")[:500])
     prefix = os.fsdecode(result.stdout).removesuffix("\n")
+    if prefix and tree.name not in DESIGN_TREES:  # by that name a directory of the tree finds the tree (repository.run_git)
+        raise RuntimeError("A tree named " + tree.name + " cannot hold a project that is a directory of its repository")
     # From the caller's Git directory where a repository outside the caller's tree names it (a job's worktree).
     source = git_source(checkout_root(root, prefix))
     if source is None:

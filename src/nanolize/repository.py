@@ -311,56 +311,60 @@ def repository_beside(tree) -> Path:
     return tree.parent / (tree.name + ".git")
 
 
-def made_by_nanolize(tree) -> bool:
-    """Whether ``tree`` is one nanolize made from a commit, and no checkout of its owner's: a
-    worktree of a job (the job's own record names its repository, which lists the tree), or the
-    worktree of a repository nanolize made beside it. A checkout can itself be a worktree of a
-    repository that lies beside it under its name with ``.git`` appended; a repository nanolize
-    makes there is told from that one by the branch it is made with (OWN_BRANCH)."""
-    own = git_directory(tree)
-    if own is None:
-        return False
-    beside = repository_beside(Path(os.path.realpath(tree)))
-    if own.parent.parent != beside:
-        return True  # named by a job's record
+def _own_branch(repository: Path) -> bool:
     try:
-        return (beside / "HEAD").read_text(encoding="utf-8", errors="replace").strip() == "ref: refs/heads/" + OWN_BRANCH
+        return (repository / "HEAD").read_text(encoding="utf-8", errors="replace").strip() == "ref: refs/heads/" + OWN_BRANCH
     except OSError:
         return False
 
 
+def made_by_nanolize(tree) -> bool:
+    """Whether ``tree`` is, or lies in, one nanolize made from a commit, and no checkout of its
+    owner's: a worktree of a job (the job's own record names its repository, which lists it), or the
+    worktree of a repository nanolize made beside it. A checkout can itself be a worktree of a
+    repository that lies beside it under its name with ``.git`` appended; a repository nanolize
+    makes there is told from that one by the branch it is made with (OWN_BRANCH)."""
+    own, checkout = _git_binding(tree)
+    beside = repository_beside(checkout)
+    return own is not None and (own.parent.parent != beside or _own_branch(beside))  # the first: named by a job's record
+
+
+JOB_WORKTREES = {"worktree", "original-worktree", "scope-baseline"}  # what nanolize calls the worktrees of a job
+DESIGN_TREES = {"tree", "original"}                                  # and the trees it makes a repository beside
+
+
 def _git_binding(tree):
-    """The protected Git directory and the worktree it names."""
-    tree = Path(os.path.abspath(tree))
-    # Resolve the checkout from its outside record before considering anything inside it.
-    for checkout in reversed(tree.parents):
-        if checkout.name in {"worktree", "original-worktree", "scope-baseline"}:
-            shared = _job_repository(checkout)
-        elif checkout.name in {"tree", "original"}:
-            beside = repository_beside(checkout)
-            shared = beside if _holds_repository(beside) and not beside.is_symlink() else None
-        else:
-            continue
-        if shared is not None and (own := _listed(shared, checkout)) is not None:
-            return own, checkout
-    tree = Path(os.path.realpath(tree))
-    beside = repository_beside(tree)
-    for shared in (beside if _holds_repository(beside) and not beside.is_symlink() else None, _job_repository(tree)):
-        if shared is None or str(shared).startswith(str(tree) + os.sep):
-            continue
-        own = _listed(shared, tree)
-        if own is not None:
+    """The Git directory of the worktree ``tree`` is or lies in, and that worktree, where a repository
+    that the worktree's code cannot write lists it (see above); else None and the tree. Above the tree
+    only a directory under a name nanolize gives a worktree is asked about (JOB_WORKTREES: the job's
+    repository; DESIGN_TREES: one nanolize made beside it), the outermost first and as the path names
+    it before as the path resolves: whatever lies inside one, a repository, a job's record or a link,
+    is its code's to make, while the owner's own checkout holds the trees of a job. Raises where the
+    repository beside the worktree may have come with a checkout and the worktree does not name it."""
+    named, tree = Path(os.path.abspath(tree)), Path(os.path.realpath(tree))
+    linked = [Path(os.path.realpath(path)) for path in reversed(named.parents)] if named != tree else []
+    for checkout in (*linked, *reversed(tree.parents), tree):
+        here, beside = checkout == tree, repository_beside(checkout)
+        for shared in (beside if (here or checkout.name in DESIGN_TREES) and _holds_repository(beside)
+                       and not beside.is_symlink() else None,
+                       _job_repository(checkout) if here or checkout.name in JOB_WORKTREES else None):
+            if shared is None or str(shared).startswith(str(checkout) + os.sep):
+                continue
+            own = _listed(shared, checkout)
+            if own is None or not here and shared == beside and not _own_branch(beside):
+                continue
             if (shared == beside and any(os.path.lexists(above / ".git") for above in beside.parents)
-                    and _shared_directory(tree) != beside):
-                raise RuntimeError("Git is not run in " + str(tree) + ": the repository beside it lies inside a "
-                                   "checkout and lists the directory, which does not name that repository")
-            return own, tree
+                    and _shared_directory(checkout) != beside):
+                raise RuntimeError("Git is not run in " + str(tree) + ": the repository beside " + str(checkout) +
+                                   " lies inside a checkout and lists the directory, which does not name that repository")
+            return own, checkout
     return None, tree
 
 
 def git_directory(tree) -> Path | None:
     """The Git directory for the worktree containing ``tree``, if a repository that the tree's code
-    cannot write lists that worktree (see above). Otherwise None, so Git finds the repository itself."""
+    cannot write lists that worktree (see above). Otherwise None, so Git finds the repository itself.
+    Raises where _git_binding does."""
     return _git_binding(tree)[0]
 
 
