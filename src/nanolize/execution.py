@@ -9126,10 +9126,21 @@ def _export_delivery(config, commit, status):
     staging = root.parent / ("." + name + ".staging-" + uuid.uuid4().hex)
     try:
         staging.mkdir()
-        write_commit_tree(job_dir / "worktree", commit, staging)
+        delivered = job_dir / "worktree"
+        write_commit_tree(delivered, commit, staging)
         _git(staging, "init", "--quiet", "--template=", "--initial-branch=main")
         _git(staging, "add", "--all", "--force")
-        for path, pinned in sorted(submodule_entries(job_dir / "worktree", commit, strict=True).items()):
+        # On filesystems with core.filemode=false, Git stages new files without the executable bit.
+        entries = _git(delivered, "ls-tree", "-r", "-z", "--full-tree", commit).stdout.split(b"\0")
+        executable = []
+        for entry in filter(None, entries):
+            metadata, path = entry.split(b"\t", 1)
+            mode, _, _ = metadata.split()
+            if mode == b"100755":
+                executable.append(path + b"\0")
+        if executable:
+            _git(staging, "update-index", "--chmod=+x", "-z", "--stdin", input_data=b"".join(executable))
+        for path, pinned in sorted(submodule_entries(delivered, commit, strict=True).items()):
             _git(staging, "update-index", "--add", "--cacheinfo", "160000," + pinned + "," + path)
         _git(staging, "-c", "user.name=nanolize", "-c", "user.email=nanolize@localhost", "commit", "--quiet",
              "-m", "nanolize delivery of job " + config["job_id"] + " (" + status + ")")
