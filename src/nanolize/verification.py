@@ -5297,12 +5297,20 @@ def verify_repository(
         for name in dependency_paths
         if old["files"].get(name, {}).get("sha256") != before["files"].get(name, {}).get("sha256")
     ]
-    if modified_tests:
+    # A test the candidate adds is its own and may stay. A conftest.py it adds is read by pytest for every
+    # original test below it: it can skip or rewrite them, and a check judged by its exit code then passes.
+    added_conftests = [
+        name
+        for name, entry in before["files"].items()
+        if entry.get("kind") == "test" and PurePosixPath(name).name == "conftest.py" and name not in old["files"]
+    ]
+    if modified_tests or added_conftests:
         issues.append(
             _issue(
                 "original_tests_changed",
-                "Original tests or their inputs were modified or removed.",
-                sorted(modified_tests),
+                "Original tests or their inputs were modified or removed, or a conftest.py that pytest reads "
+                "for them was added.",
+                sorted(modified_tests + added_conftests),
             )
         )
     if modified_dependencies:

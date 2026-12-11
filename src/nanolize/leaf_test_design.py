@@ -65,7 +65,7 @@ from .leaf_test_validity import (BREAKS_IMPORT, NOT_RUN, WITHHELD, kept_sources,
 from .leaf_test_validity import build_shells, leaf_languages, own_sources  # a leaf's own files and its language: said once, there
 from . import prompts
 from . import scenarios
-from .repository import (OWN_BRANCH, checkout_root, collect_snapshot, git_directory, git_worktree,
+from .repository import (OWN_BRANCH, checkout_root, collect_snapshot, git_source, git_worktree,
                          repository_beside, run_git)
 
 MAX_TESTS = 8  # per leaf and round
@@ -3615,15 +3615,19 @@ def _private_repository(root, commit, tree):
     if result.returncode:
         raise RuntimeError("Git rev-parse failed: " + result.stderr.decode("utf-8", "replace")[:500])
     prefix = os.fsdecode(result.stdout).removesuffix("\n")
+    # From the caller's Git directory where a repository outside the caller's tree names it (a job's worktree).
+    source = git_source(checkout_root(root, prefix))
+    if source is None:
+        raise RuntimeError("Git fetch failed: " + str(root) + " has no .git entry")
     store = repository_beside(tree)
     store.mkdir(mode=0o700)
     # References as files, whatever the account's settings say: the branch this repository is made with is
     # read from its HEAD file (repository.made_by_nanolize).
     _git(store, "-c", "init.defaultRefFormat=files", "init", "--quiet", "--bare", "--template=",
          "--initial-branch=" + OWN_BRANCH)
-    # From the caller's Git directory where a repository outside the caller's tree names it (a job's worktree).
-    _git(store, "fetch", "--quiet", "--no-tags", str(git_directory(root) or checkout_root(root, prefix)), commit)
-    _git(store, "worktree", "add", "--quiet", "--detach", str(tree), commit)
+    # The repository is named outright: Git is not left to find one that has no ``.git`` (repository.run_git).
+    _git(store.parent, "--git-dir=" + store.name, "fetch", "--quiet", "--no-tags", str(source), commit)
+    _git(store.parent, "--git-dir=" + store.name, "worktree", "add", "--quiet", "--detach", str(tree), commit)
     os.chmod(tree, 0o700)
     return tree / prefix
 

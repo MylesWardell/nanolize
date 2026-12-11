@@ -170,7 +170,7 @@ GIT_LOCATION_VARIABLES = frozenset({
 # side: a repository lists its worktrees (``worktrees/<name>/gitdir`` holds the path of that
 # worktree's ``.git`` entry, written by Git when the worktree was added), and the entry that names
 # the tree is the tree's Git directory, which every command is then given outright. What the tree
-# says of itself is not read. The repositories asked are ones the tree's code cannot write:
+# says of itself is not what Git is given. The repositories asked are ones the tree's code cannot write:
 #
 # - the one beside the tree, ``<tree>.git`` (leaf_test_design makes a designer's tree that way);
 # - the one of the job the tree belongs to: a job's directory holds its record (config.json), which
@@ -180,6 +180,22 @@ GIT_LOCATION_VARIABLES = frozenset({
 # committed itself): there Git finds the repository in the tree. That is only ever said of a tree
 # whose repositories could be read: a record or a worktree list that is there and cannot be read
 # raises, so that no error of the file system turns into Git finding the repository by itself.
+#
+# A checkout's own files can hold a repository too, settings and all: a clone brings whatever was
+# committed. What no commit can hold is a ``.git`` entry, so that is what tells the two apart:
+#
+# - inside a checkout the place beside a directory is the checkout's own, so of a repository there
+#   that lists a tree, the tree has to say the same: its ``.git`` entry names that repository;
+# - where Git is left to find the repository, it takes the first directory from the tree upward
+#   that has a ``.git`` entry or is a repository itself (HEAD with objects and refs, or with a
+#   pointer to them: a bare one), so none of the second kind may come first (nanolize names a bare
+#   repository of its own outright).
+#
+# Where either fails, Git is not run in the tree at all.
+#
+# A tree that Git is told to copy from (clone, fetch) it takes by the tree's ``.git`` entry, else as a
+# repository itself or as the one beside it. So a tree is named to it by its Git directory, or by itself
+# where it has that entry (a checkout's own is a repository), or not at all (git_source).
 _ABSENT = (FileNotFoundError, NotADirectoryError)  # there is nothing at the path: the one failure that means "none"
 _RECORDS: dict = {}  # a job's config.json -> (what the file was when read, its repository's Git directory or None)
 _LISTED: dict = {}   # (a repository's Git directory, a tree) -> the directory of it that named the tree last time
@@ -196,8 +212,9 @@ def checkout_root(project, subdir):
 
 def _shared_directory(checkout) -> Path | None:
     """The Git directory that holds the worktree list of the checkout ``checkout``: its own, or
-    the one of the repository it is itself a worktree of. Read from the checkout, so only for one
-    that no code under test writes (the checkout a job was started on). None when it has none."""
+    the one of the repository it is itself a worktree of. Read from the checkout, so Git is given it
+    only for one that no code under test writes (the checkout a job was started on); of another it is
+    only compared (git_directory). None when it has none."""
     marker = Path(checkout) / ".git"
     try:
         if marker.is_dir():
@@ -333,6 +350,10 @@ def _git_binding(tree):
             continue
         own = _listed(shared, tree)
         if own is not None:
+            if (shared == beside and any(os.path.lexists(above / ".git") for above in beside.parents)
+                    and _shared_directory(tree) != beside):
+                raise RuntimeError("Git is not run in " + str(tree) + ": the repository beside it lies inside a "
+                                   "checkout and lists the directory, which does not name that repository")
             return own, tree
     return None, tree
 
@@ -346,6 +367,24 @@ def git_directory(tree) -> Path | None:
 def git_worktree(tree) -> Path:
     """The checked-out tree of a managed Git workspace, even when asked from a project in it."""
     return _git_binding(tree)[1]
+
+
+def git_source(tree) -> Path | None:
+    """What names the repository of ``tree`` to a Git that copies from it (clone, fetch): its Git
+    directory (git_directory), else the tree where it has a ``.git`` entry, else None (see above)."""
+    return git_directory(tree) or (Path(tree) if os.path.lexists(Path(tree, ".git")) else None)
+
+
+def _found_by_git(tree: Path, contained: bool) -> None:
+    """Raise where Git, left to find the repository of ``tree``, would take a directory that is a
+    repository itself and has no ``.git`` entry (see above); ``contained``: it looks at the tree alone."""
+    for directory in (tree,) if contained else (tree, *tree.parents):
+        if os.path.lexists(directory / ".git"):
+            return
+        has = lambda name: os.path.lexists(directory / name)
+        if has("HEAD") and (has("commondir") or has("objects") and has("refs")):  # what Git takes for one
+            raise RuntimeError("Git is not run in " + str(tree) + ": it would take " + str(directory) +
+                               ", a repository without a .git entry, for the tree's repository")
 
 
 # What keeps a Git command from starting Git's own maintenance when it is done (``git maintenance run --auto``,
@@ -379,7 +418,8 @@ def run_git(root: Path, *args: str, timeout: float = 60, contained: bool = False
 
     Where a repository outside ``root`` lists it as its worktree (git_directory), Git is given
     that Git directory and ``root`` as the working tree, and reads nothing the tree says of its
-    repository.
+    repository. Raises where the repository Git would be run with may have come with a checkout's
+    files (see above).
 
     The repository is often the user's: a job's worktrees are worktrees of it, and what a job
     commits lies in its object store. After a commit, a merge or a fetch Git starts its own
@@ -393,6 +433,8 @@ def run_git(root: Path, *args: str, timeout: float = 60, contained: bool = False
     if plain_words:  # for a caller that reads what Git says of a failure: in Git's own words, in no translation
         environment.update(LC_ALL="C", LANGUAGE="C")
     own, checkout = _git_binding(root)
+    if own is None:
+        _found_by_git(Path(os.path.realpath(root)), contained)
     place = [] if own is None else ["--git-dir", str(own), "--work-tree", str(checkout)]
     return subprocess.run(
         ["git", "--no-optional-locks", "-c", "core.fsmonitor=false",
