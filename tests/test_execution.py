@@ -251,6 +251,13 @@ class ExecutionTests(unittest.TestCase):
         from nanolize import job_debug
         fork = Path(job_debug.fork(self.private(job, ""), self.base / "fork")["fork"])
         self.assertTrue(any((fork / "original-worktree/packages/demo/.nanolize/baselines").iterdir()))
+        # A check its owner authorizes later is read in the package: its author is asked for what its test imports.
+        again = {"name": "again", "capabilities": ["core"], "compare": "exit",
+                 "argv": [sys.executable, "tests/test_core.py"], "test_nodes": ["tests/test_core.py"]}
+        job_debug.authorize(self.private(job, ""), {"reason": "Once more", "checks": [again]},
+                            expected_revision="initial", allow_execution=True)
+        self.assertEqual(self.read(job, "authoring/.nanolize-rewrite/required-imports.json"),
+                         [{"module": "core", "names": ["read"]}])
 
     def test_leaf_baseline_exports_the_reviewed_package(self):
         from nanolize.leaf_test_design import _private_repository
