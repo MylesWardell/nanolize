@@ -65,7 +65,7 @@ from .leaf_test_validity import (BREAKS_IMPORT, NOT_RUN, WITHHELD, kept_sources,
 from .leaf_test_validity import build_shells, leaf_languages, own_sources  # a leaf's own files and its language: said once, there
 from . import prompts
 from . import scenarios
-from .repository import OWN_BRANCH, collect_snapshot, git_directory, repository_beside, run_git
+from .repository import OWN_BRANCH, collect_snapshot, git_source, repository_beside, run_git
 
 MAX_TESTS = 8  # per leaf and round
 # What a designer is told after its answer (a refusal's sentence, a note) is an entry of the prompt catalog,
@@ -3610,15 +3610,19 @@ def _private_repository(root, commit, tree):
     runs in the tree (the original's tests, designed tests) can write the tree, and Git reads a
     repository's settings before it does anything, so nanolize runs Git there only on the
     repository it finds from outside the tree (repository.run_git): never on one the tree holds."""
+    # From the caller's Git directory where a repository outside the caller's tree names it (a job's worktree).
+    source = git_source(root)
+    if source is None:
+        raise RuntimeError("Git fetch failed: " + str(root) + " has no .git entry")
     store = repository_beside(tree)
     store.mkdir(mode=0o700)
     # References as files, whatever the account's settings say: the branch this repository is made with is
     # read from its HEAD file (repository.made_by_nanolize).
     _git(store, "-c", "init.defaultRefFormat=files", "init", "--quiet", "--bare", "--template=",
          "--initial-branch=" + OWN_BRANCH)
-    # From the caller's Git directory where a repository outside the caller's tree names it (a job's worktree).
-    _git(store, "fetch", "--quiet", "--no-tags", str(git_directory(root) or root), commit)
-    _git(store, "worktree", "add", "--quiet", "--detach", str(tree), commit)
+    # The repository is named outright: Git is not left to find one that has no ``.git`` (repository.run_git).
+    _git(store.parent, "--git-dir=" + store.name, "fetch", "--quiet", "--no-tags", str(source), commit)
+    _git(store.parent, "--git-dir=" + store.name, "worktree", "add", "--quiet", "--detach", str(tree), commit)
     os.chmod(tree, 0o700)
     return tree
 

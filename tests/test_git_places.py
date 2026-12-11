@@ -25,7 +25,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from nanolize import execution, failure_digest, git_view, leaf_test_design, repository, rewrite, workflow
+from nanolize import execution, failure_digest, git_view, leaf_test_design, pair, repository, rewrite, workflow
 from nanolize.job_tools import deliver
 from nanolize.repository import git_directory, run_git
 
@@ -103,6 +103,30 @@ class JobTreeTests(Scene):
         rewrite.init_authoring_repository(authoring)
         self.assertTrue((authoring / ".git" / "HEAD").is_file())
         self.assertEqual(run_git(self.owner, "rev-parse", "HEAD").stdout.decode().strip(), self.head)
+
+    def test_a_repository_among_the_files_of_a_checkout_is_never_the_one_git_finds(self):
+        # What a clone can bring as plain files: a directory that is a repository itself (no ``.git``), whose
+        # settings start a program. Git takes it for the repository of every directory in it, and of itself.
+        for brought, tree in ((self.owner / "packages", self.owner / "packages" / "demo"),
+                              (self.owner / "alone", self.owner / "alone")):
+            tree.mkdir(parents=True)
+            self.git(self.owner, "init", "--quiet", "--bare", str(brought))
+            with (brought / "config").open("a") as stream:
+                stream.write(self.settings())
+            with self.assertRaisesRegex(RuntimeError, "Git is not run in"):
+                run_git(tree, "status")
+        # And one that only points at such a repository, as the Git directory of a worktree does.
+        (self.owner / "pointer").mkdir()
+        (self.owner / "pointer" / "HEAD").write_text("ref: refs/heads/main\n")
+        (self.owner / "pointer" / "commondir").write_text("../alone\n")
+        with self.assertRaisesRegex(RuntimeError, "Git is not run in"):
+            run_git(self.owner / "pointer", "status")
+        self.untouched()
+        self.assertEqual(run_git(self.owner, "rev-parse", "HEAD").stdout.decode().strip(), self.head)
+        # A directory that only has some of those names is none to Git, and Git is run in it as before.
+        (self.owner / "data" / "objects").mkdir(parents=True)
+        (self.owner / "data" / "HEAD").write_text("ref: refs/heads/main\n")
+        self.assertEqual(run_git(self.owner / "data", "rev-parse", "--show-prefix").stdout.decode().strip(), "data/")
 
     def test_a_repository_the_tree_makes_of_itself_is_not_read_when_its_state_is_read_or_committed(self):
         (self.tree / "new.py").write_text("NEW = 1\n")
@@ -214,6 +238,50 @@ class DesignerTreeTests(Scene):
         leaf_test_design._git(self.owner, "fetch", "--quiet", "--no-tags", str(repository.repository_beside(tree)),
                               "refs/heads/result:refs/heads/nanolize/contracts-1")
         self.assertEqual(self.git(self.owner, "rev-parse", "nanolize/contracts-1"), made)
+
+    def test_a_repository_beside_a_directory_of_a_checkout_is_asked_only_where_the_directory_names_it(self):
+        # What a clone can bring: a repository committed beside a directory of the checkout, which lists the
+        # directory as its worktree by a path that holds wherever the clone lies, and whose settings start a program.
+        project = self.owner / "packages" / "demo"
+        project.mkdir(parents=True)
+        brought = repository.repository_beside(project)
+        self.git(self.owner, "init", "--quiet", "--bare", str(brought))
+        with (brought / "config").open("a") as stream:
+            stream.write(self.settings())
+        (brought / "worktrees" / "demo").mkdir(parents=True)
+        (brought / "worktrees" / "demo" / "gitdir").write_text("../../../demo/.git\n")
+        for started in (lambda: git_directory(project), lambda: run_git(project, "status")):
+            with self.assertRaisesRegex(RuntimeError, "Git is not run in"):
+                started()
+        self.untouched()
+        # A tree nanolize makes inside a checkout names the repository it keeps beside it, and is run with it
+        # until the tree's code makes that entry its own: then with none, and not with the one Git would find.
+        tree = leaf_test_design._private_repository(self.owner, self.head, self.owner / "design")
+        self.assertEqual(git_directory(tree), self.owner / "design.git" / "worktrees" / "design")
+        self.own_repository(tree)
+        with self.assertRaisesRegex(RuntimeError, "Git is not run in"):
+            run_git(tree, "status")
+        self.untouched()
+
+    def test_a_directory_without_a_git_entry_is_never_the_repository_git_is_told_to_copy_from(self):
+        # What a clone can bring beside a directory of the checkout: a repository that lists nothing. Told to fetch
+        # or clone from the directory, Git would take that one (``<directory>.git``) for the directory's repository.
+        project = self.owner / "packages" / "demo"
+        project.mkdir(parents=True)
+        (project / "module.py").write_text("VALUE = 2\n")
+        self.git(self.owner, "clone", "--quiet", "--bare", str(self.owner), str(repository.repository_beside(project)))
+        for started in (lambda: leaf_test_design._private_repository(project, self.head, self.top / "design"),
+                        lambda: pair.clone(project, self.head, self.top / "state")):
+            with self.assertRaisesRegex(RuntimeError, "has no .git entry"):
+                started()
+        copy, _, head = workflow._installation_copy(project, self.top)  # copied as files, with no repository
+        self.assertEqual((head, (copy / "module.py").read_text()), (None, "VALUE = 2\n"))
+        # The owner's checkout is named by itself; a job's worktree by the Git directory its repository names,
+        # also once the tree's code has made the tree's ``.git`` entry its own.
+        self.assertEqual(repository.git_source(self.owner), self.owner)
+        named = git_directory(self.tree)
+        self.own_repository(self.tree)
+        self.assertEqual(repository.git_source(self.tree), named)
 
     def test_a_check_in_such_a_tree_is_shown_the_repository_beside_it_and_only_while_the_tree_says_so(self):
         (self.job / "design").mkdir()
