@@ -369,8 +369,13 @@ def git_directory(tree) -> Path | None:
 
 
 def git_worktree(tree) -> Path:
-    """The checked-out tree of a managed Git workspace, even when asked from a project in it."""
-    return _git_binding(tree)[1]
+    """The checked-out tree of a managed Git workspace, even when asked from a project in it; the tree
+    as it was asked for where _git_binding raises: a check is still run in such a tree, and a Git that is
+    run on this answer is refused in turn."""
+    try:
+        return _git_binding(tree)[1]
+    except RuntimeError:
+        return Path(os.path.abspath(tree))
 
 
 def git_source(tree) -> Path | None:

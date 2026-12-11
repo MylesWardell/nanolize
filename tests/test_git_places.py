@@ -288,11 +288,15 @@ class DesignerTreeTests(Scene):
         self.untouched()
         # A tree nanolize makes inside a checkout names the repository it keeps beside it, and is run with it
         # until the tree's code makes that entry its own: then with none, and not with the one Git would find.
-        tree = leaf_test_design._private_repository(self.owner, self.head, self.owner / "design")
-        self.assertEqual(git_directory(tree), self.owner / "design.git" / "worktrees" / "design")
+        tree = leaf_test_design._private_repository(self.owner, self.head, self.owner / "tree")
+        self.assertEqual(git_directory(tree), self.owner / "tree.git" / "worktrees" / "tree")
         self.own_repository(tree)
         with self.assertRaisesRegex(RuntimeError, "Git is not run in"):
             run_git(tree, "status")
+        self.assertEqual(repository.git_worktree(tree), tree)  # where the tree lies is still said: a check runs there
+        (tree / "out").symlink_to(self.owner)  # and as it was asked for: Git is refused past a link in it too
+        with self.assertRaisesRegex(RuntimeError, "Git is not run in"):
+            run_git(repository.git_worktree(tree / "out"), "status")
         self.untouched()
 
     def test_a_directory_without_a_git_entry_is_never_the_repository_git_is_told_to_copy_from(self):
